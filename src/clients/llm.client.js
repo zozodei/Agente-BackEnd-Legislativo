@@ -104,6 +104,9 @@ async function modelosDisponibles() {
     'gemini-flash-latest',
     'gemini-3.5-flash',
     'gemini-3-flash-preview',
+    // "Lite": cupo gratuito aparte; responden cuando los Flash agotaron el cupo del día.
+    'gemini-3.1-flash-lite',
+    'gemini-flash-lite-latest',
   ];
   const { status, json } = await fetchGemini('/models?pageSize=200');
   const existentes =
@@ -126,6 +129,8 @@ async function conReintentos(pedido, intentos = 3) {
   for (let intento = 0; ; intento++) {
     const r = await pedido();
     if (!REINTENTABLE.has(r.status) || intento >= intentos - 1) return r;
+    // Cupo diario agotado: reintentar el mismo modelo no sirve, se pasa al siguiente.
+    if (r.status === 429 && /quota/i.test(r.json?.error?.message ?? '')) return r;
     const espera = 10_000 * (intento + 1);
     logger.warn({ status: r.status, espera }, 'Gemini no disponible por el momento, se reintenta');
     await new Promise((res) => setTimeout(res, espera));
