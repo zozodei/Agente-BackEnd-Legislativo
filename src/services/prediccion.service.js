@@ -8,6 +8,7 @@ import { getAllDiputados } from './diputados.service.js';
 import { getPoroteo } from './poroteos.service.js';
 import { completarExplicaciones } from './explicaciones.service.js';
 import { analizarBloques } from './analistaBloques.service.js';
+import { llmDisponible } from '../clients/llm.client.js';
 import { calcularResultado } from './resultado.js';
 
 let motor = null;
@@ -214,6 +215,8 @@ export async function generarPrediccion(id, { version, supuestos = {} }, userId)
       similaresRecientes: r.similaresRecientes.slice(0, 6),
       explicaciones,
       analisisBloques: analisis,
+      // La IA estaba configurada pero no respondió (p. ej. plan gratuito saturado).
+      analistaNoDisponible: Boolean(usarAnalistaIA && llmDisponible() && !analisis),
       msPrediccion,
     },
   };

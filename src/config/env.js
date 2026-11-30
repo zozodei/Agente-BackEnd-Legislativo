@@ -67,7 +67,9 @@ const envSchema = z
     LLM_MODELO: z.string().min(1).default('claude-opus-5-5'),
     LLM_TIMEOUT_MS: z.coerce.number().int().positive().default(20_000),
     // El analista de bloques razona más: tiempo máximo propio.
-    LLM_TIMEOUT_ANALISTA_MS: z.coerce.number().int().positive().default(180_000),
+    LLM_TIMEOUT_ANALISTA_MS: z.coerce.number().int().positive().default(60_000),
+    // Espera máxima total del analista (incluye reintentos): después sigue solo con datos.
+    LLM_DEADLINE_ANALISTA_MS: z.coerce.number().int().positive().default(90_000),
     // Ausente o vacía por defecto: no concede permisos.
     SUPERADMIN_EMAILS: z
       .string()

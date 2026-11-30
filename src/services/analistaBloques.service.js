@@ -87,6 +87,20 @@ function textoParaAnalista({ titulo, resumen, texto }) {
  * @returns {Promise<null | { bloques: Record<string, {postura, probabilidades, razon}>, divideALaCamara, resumen, modelo, deCache }>}
  * null si no hay LLM configurado o si falla (la predicción sigue solo con datos).
  */
+export function claveAnalisis(usuario) {
+  const estable = {
+    proyecto: usuario.proyecto,
+    tema: usuario.temaDetectado,
+    // ordenados: bloques con igual cantidad de integrantes pueden venir en distinto orden
+    bloques: usuario.bloques
+      .map((b) => [b.bloque, b.integrantes])
+      .sort((x, y) => x[0].localeCompare(y[0])),
+  };
+  return `analisis:${createHash('sha256')
+    .update(`${VERSION_ANALISTA}|${JSON.stringify(estable)}`)
+    .digest('hex')}`;
+}
+
 export async function analizarBloques(entrada, base, diputados) {
   if (!llmDisponible()) return null;
   const bloques = contextoDeBloques(base, diputados);
@@ -111,9 +125,9 @@ export async function analizarBloques(entrada, base, diputados) {
     })),
     bloques: bloques.map(({ clave: _c, ...b }) => b),
   };
-  const clave = `analisis:${createHash('sha256')
-    .update(`${VERSION_ANALISTA}|${JSON.stringify(usuario)}`)
-    .digest('hex')}`;
+  // Clave estable: el mismo proyecto con la misma composición de bloques reutiliza el análisis
+  // (sin la fecha ni los porcentajes, que cambian de un día a otro sin cambiar la postura).
+  const clave = claveAnalisis(usuario);
 
   let crudo = null;
   let deCache = false;
@@ -129,13 +143,23 @@ export async function analizarBloques(entrada, base, diputados) {
   let modelo = crudo?.modelo ?? null;
   if (!crudo) {
     try {
-      const r = await consultarEstructurado({
-        sistema: SISTEMA_ANALISTA,
-        usuario,
-        esquema: Salida,
-        esfuerzo: 'medium',
-        timeoutMs: env.LLM_TIMEOUT_ANALISTA_MS,
-      });
+      // Tiempo máximo total (con reintentos y modelos de respaldo): si la IA gratuita está
+      // saturada, la predicción sigue solo con datos y la interfaz lo avisa.
+      const r = await Promise.race([
+        consultarEstructurado({
+          sistema: SISTEMA_ANALISTA,
+          usuario,
+          esquema: Salida,
+          esfuerzo: 'medium',
+          timeoutMs: env.LLM_TIMEOUT_ANALISTA_MS,
+        }),
+        new Promise((_, rechazar) =>
+          setTimeout(
+            () => rechazar(new Error('La IA no respondió a tiempo')),
+            env.LLM_DEADLINE_ANALISTA_MS,
+          ),
+        ),
+      ]);
       crudo = { ...r.datos, modelo: r.modelo };
       modelo = r.modelo;
       cacheRepository
